@@ -1,31 +1,37 @@
-# DevFlow Analyzer
+# BuildPulse
 
-An agentic ML system that applies process mining to CI/CD build data, identifies bottlenecks and failure patterns, and generates actionable insights using LLM-powered natural language generation.
+An AI-powered CI/CD health and bottleneck analyzer that turns raw software build logs into clear, actionable insights.
 
-**Live Demo:** [devflow-analyzer.streamlit.app](https://devflow-analyzer.streamlit.app/)
+---
 
-## Overview
+## What It Does
 
-DevFlow Analyzer takes CI/CD event logs (build history), performs process mining analysis, and generates comprehensive reports explaining:
+When software teams write code, automated systems ("CI/CD pipelines") test and package that code hundreds or thousands of times. Over time, these systems produce massive spreadsheets of build logs—recording whether each build **passed**, **failed**, or **errored**, and how long it took.
 
-- **Build Health** - Overall success rates and trends
-- **Bottlenecks** - Slow builds and performance issues
-- **Failure Patterns** - Which projects fail most and why
-- **Recommendations** - Actionable steps to improve CI/CD performance
+Reading thousands of rows of build logs by hand is nearly impossible. **BuildPulse** acts like an automated health checkup for your software delivery pipeline:
 
-## Architecture
+- **Build Health:** Shows how often builds succeed vs. fail across projects.
+- **Bottlenecks:** Pinpoints which projects or stages are taking way too long.
+- **Failure Patterns:** Highlights which projects break most often and whether failures come from code bugs or infrastructure errors.
+- **Plain-Language Recommendations:** Uses an AI assistant to explain *why* things are slowing down or breaking, and suggests concrete next steps—no data-science or Python expertise required to read the results.
 
-```
+---
+
+## How It Works (Technical Architecture)
+
+Under the hood, BuildPulse combines **deterministic process mining** with **agentic AI**:
+
+```text
 ┌─────────────────────┐
-│   CI/CD Build Logs  │  (TravisTorrent, CSV)
+│   CI/CD Build Logs  │  (TravisTorrent CSV)
 └──────────┬──────────┘
            │
            ▼
 ┌─────────────────────┐
-│   Process Analyzer  │  (PM4Py)
+│   Process Analyzer  │  (PM4Py + Pandas)
 │  - Load & validate  │
 │  - Compute metrics  │
-│  - Identify issues  │
+│  - Build DFG graph  │
 └──────────┬──────────┘
            │
            ▼
@@ -36,57 +42,80 @@ DevFlow Analyzer takes CI/CD event logs (build history), performs process mining
 │  - Bottlenecks      │
 └──────────┬──────────┘
            │
-     ┌─────┴─────┐
-     │           │
-     ▼           ▼
-┌──────────┐ ┌──────────────┐
-│  Agent   │ │ LLM Reporter │
-│(LangGraph)│ │ (LangChain)  │
-│ - Tools  │ │ - Templates  │
-│ - ReAct  │ │ - Sections   │
-└────┬─────┘ └──────┬───────┘
-     │              │
-     ▼              ▼
-┌──────────┐ ┌─────────────┐
-│ Dynamic  │ │  CI/CD      │
-│ Analysis │ │  Report     │
-└──────────┘ └─────────────┘
+     ┌─────┼─────────────────┐
+     │     │                 │
+     ▼     ▼                 ▼
+┌──────────┐ ┌────────────┐ ┌──────────────┐
+│  Agent   │ │Vector Store│ │ LLM Reporter │
+│(LangGraph)│ │ (ChromaDB) │ │ (LangChain)  │
+│ - Tools  │ │ - Embed    │ │ - Templates  │
+│ - ReAct  │ │ - Search   │ │ - Sections   │
+└────┬─────┘ └─────┬──────┘ └──────┬───────┘
+     │       ◄─────┘               │
+     ▼                             ▼
+┌──────────┐              ┌──────────────┐
+│ Dynamic  │              │  Markdown    │
+│ Analysis │              │  Report      │
+└──────────┘              └──────────────┘
 ```
 
-## Process Mining
+1. **Process Mining (`src/process_analyzer.py`):** Uses [PM4Py](https://pm4py.fit.fraunhofer.de/) to model consecutive builds per project as an event log and generate a **Directly-Follows Graph (DFG)** of build status transitions.
+2. **Structured Data Models (`src/models.py`):** Packages all computed statistics into `BuildAnalysisResult` dataclasses for clean JSON serialization and LLM context formatting.
+3. **ReAct Agent (`src/agent.py`):** A LangGraph ReAct agent equipped with specialized tools (`analyze_bottlenecks`, `analyze_failures`, `compare_projects`, and historical search) to investigate questions autonomously.
+4. **Historical Memory (`src/vector_store.py`):** Persists past analyses in **ChromaDB** using OpenAI embeddings (`text-embedding-3-small`) so the agent can compare current runs against historical trends.
+5. **Report Generator (`src/llm_reporter.py`):** Uses LangChain prompt templates (`prompts/`) to produce structured 4-section Markdown reports.
+6. **Evaluation & MLOps (`src/evaluation.py`):** Logs experiments to **MLflow**, tracks token cost and latency, computes ROUGE scores, and supports A/B testing across models.
 
-DevFlow Analyzer uses [PM4Py](https://pm4py.fit.fraunhofer.de/) to apply process mining techniques to CI/CD data. The system generates a **Directly-Follows Graph (DFG)** that visualizes build status transitions.
+<!-- ### Process Mining Example: TravisTorrent Dataset
 
-### Example: TravisTorrent Dataset
-
-The following DFG was generated from the TravisTorrent dataset (10,000 CI/CD builds from 21 open-source Java projects):
+The following Directly-Follows Graph (DFG) was generated from 10,000 CI/CD builds across 21 open-source Java projects:
 
 ![DFG - Build Status Transitions](docs/dfg-example.png)
 
-In this graph:
-- **Nodes** represent build statuses (passed, failed, errored, canceled)
-- **Edges** show transitions between consecutive builds per project
-- **Edge labels** indicate the frequency of each transition
+- **Nodes** represent build statuses (`passed`, `failed`, `errored`, `canceled`).
+- **Edges** show transitions between consecutive builds per project, labeled with frequency.
+- Helps spot **recovery rates** (`failed → passed`), **stability** (`passed → passed`), and **infrastructure issues** (`errored` loops). -->
 
-This visualization helps identify patterns such as:
-- Recovery rate from failures (failed → passed)
-- Build stability (passed → passed chains)
-- Error clustering and infrastructure issues (errored states)
+---
 
-## Features
+## Key Features
 
-- **Agentic analysis** - ReAct-style agent that autonomously investigates CI/CD issues
-- **OpenAI-powered** - Uses GPT-4o-mini (fast, affordable) or GPT-4o for advanced analysis
-- **Process mining integration** - Uses PM4Py for DFG visualization and metrics
-- **A/B testing** - Compare model configurations with labeled runs and quality ratings
-- **Structured analysis** - Dataclasses for clean JSON serialization
+- **Agentic Investigation:** ReAct-style LangGraph agent that autonomously queries build metrics and historical runs.
+- **Historical Analysis:** ChromaDB vector store with semantic search across past analyses.
+- **Process Mining Integration:** PM4Py DFG visualization and duration/failure metrics.
+- **A/B Testing & Evaluation:** MLflow tracking, auto-calculated response metrics, user ratings, and quality-vs-cost/latency dashboards.
+- **Interactive Web UI:** 4-tab Streamlit app (**Upload**, **Metrics**, **Agent**, **Evaluation**).
 
-## Installation
+---
+
+## Development Phases
+
+- [x] **Phase 1: Data Pipeline & Process Mining**
+  - Core data models (`BuildEvent`, `Bottleneck`, `ProjectMetrics`, `BuildAnalysisResult`)
+  - `ProcessAnalyzer` with PM4Py Directly-Follows Graph (DFG) visualization and unit tests
+
+- [x] **Phase 2: AI Agent & Report Generation**
+  - Provider-agnostic LLM factory (`src/llm_provider.py`) and structured Markdown `LLMReporter`
+  - LangGraph ReAct agent (`src/agent.py`) with tools for bottlenecks, failures, and project comparisons
+
+- [x] **Phase 3: Historical Memory & Evaluation**
+  - ChromaDB vector store (`src/vector_store.py`) with OpenAI embeddings and semantic history search
+  - MLflow experiment tracking, ROUGE scoring, auto-calculated metrics, and A/B testing dashboards
+
+- [x] **Phase 4: Web Application & Deployment**
+  - 4-tab Streamlit UI (`app.py`), demo notebook, and Streamlit Community Cloud deployment
+
+- [ ] **Phase 5: Multi-Agent Orchestration & API** *(Upcoming)*
+  - LangGraph supervisor, FastAPI REST API, and Docker containerization
+
+---
+
+## Installation & Quick Start
 
 ```bash
 # Clone repository
-git clone https://github.com/albertodiazdurana/devflow-analyzer.git
-cd devflow-analyzer
+git clone https://github.com/shivanirai08/build-pulse
+cd build-pulse
 
 # Create virtual environment
 python3.11 -m venv .venv
@@ -95,85 +124,57 @@ source .venv/bin/activate
 # Install dependencies
 pip install -r requirements.txt
 
-# Copy environment template
+# Configure environment variables
 cp .env.example .env
-# Edit .env with your API keys
+# Add your OPENAI_API_KEY in .env
 ```
 
-## Configuration
-
-Edit `.env` to configure the OpenAI provider:
+### Run the Web App
 
 ```bash
-# OpenAI (required for agent features)
-OPENAI_API_KEY=sk-...
+streamlit run app.py
 ```
 
-The app uses OpenAI's GPT-4o-mini by default (fast and affordable at $0.15 per 1M tokens).
+### View MLflow Experiments
 
-## Usage
+```bash
+mlflow ui --port 5000
+```
 
-### Agent-Based Analysis (Recommended)
+### Python Usage
 
 ```python
 from pathlib import Path
 from src.process_analyzer import ProcessAnalyzer
 from src.agent import DevFlowAgent
 
-# Load and analyze CI/CD data
+# 1. Load and analyze CI/CD data
 analyzer = ProcessAnalyzer()
 analyzer.load_data(Path("data/sample/travistorrent_10k.csv"))
 result = analyzer.analyze()
 
-# Create agent and investigate
-agent = DevFlowAgent()  # defaults to gpt-4o-mini
-response = agent.investigate(result, "Which project has the highest failure rate?")
-print(response)
-
-# Or run a comprehensive analysis
-response = agent.analyze(result)
-print(response)
+# 2. Investigate with the ReAct agent (defaults to gpt-4o-mini)
+agent = DevFlowAgent()
+print(agent.investigate(result, "Which project has the highest failure rate?"))
 ```
 
-### Report Generation
-
-```python
-from src.llm_reporter import LLMReporter
-
-# Generate structured report
-reporter = LLMReporter(model_key="gpt-4o-mini")
-report = reporter.generate_report(result)
-print(report.to_markdown())
-```
-
-### Generate DFG Visualization
-
-```python
-analyzer.generate_dfg(Path("outputs/figures/dfg.png"))
-```
-
-### Available Models
-
-| Key | Provider | Model | Cost (per 1M tokens) |
-|-----|----------|-------|---------------------|
-| `gpt-4o-mini` | OpenAI | GPT-4o Mini | $0.15 input / $0.60 output |
-| `gpt-4o` | OpenAI | GPT-4o | $5.00 input / $15.00 output |
-
-**Note:** The app uses OpenAI models which support tool calling required by the ReAct agent. See [docs/decisions/DEC-001-default-llm-provider.md](docs/decisions/DEC-001-default-llm-provider.md) for details.
+---
 
 ## Project Structure
 
-```
+```text
 devflow-analyzer/
+├── app.py                  # Streamlit web application
 ├── src/
 │   ├── models.py           # Data classes
-│   ├── process_analyzer.py # PM4Py analysis
+│   ├── process_analyzer.py # PM4Py analysis & DFG generation
 │   ├── llm_provider.py     # LLM factory
-│   ├── llm_reporter.py     # Report generation
-│   ├── agent.py            # ReAct agent with tools
+│   ├── llm_reporter.py     # Structured report generation
+│   ├── agent.py            # LangGraph ReAct agent with tools
+│   ├── vector_store.py     # ChromaDB vector store for history
 │   └── evaluation.py       # MLflow tracking & A/B testing
 ├── prompts/                # Prompt templates
-├── tests/                  # Unit tests (86 tests)
+├── tests/                  # Unit tests (114 tests)
 ├── data/sample/            # Sample datasets
 ├── outputs/                # Generated reports & figures
 ├── mlruns/                 # MLflow experiment logs
@@ -182,76 +183,12 @@ devflow-analyzer/
 
 ## Data Format
 
-DevFlow Analyzer works with TravisTorrent-style CSV data. Required columns:
+BuildPulse works with TravisTorrent-style CSV data. Required columns:
 
 | Column | Description |
-|--------|-------------|
+|---|---|
 | `tr_build_id` | Unique build identifier |
 | `gh_project_name` | Project name |
-| `tr_status` | Build status (passed/failed/errored) |
+| `tr_status` | Build status (`passed`, `failed`, `errored`) |
 | `tr_duration` | Build duration in seconds |
 | `gh_build_started_at` | Build timestamp |
-
-## Development Progress
-
-- [x] **Day 1**: Foundation & Data Pipeline
-  - Process analyzer with PM4Py
-  - Data models with serialization
-  - DFG visualization
-
-- [x] **Day 2**: Core Modules
-  - Provider-agnostic LLM factory
-  - Prompt templates
-  - LLM-powered report generation
-
-- [x] **Day 3**: Agentic System
-  - ReAct-style agent with LangGraph
-  - Tools: summary stats, bottlenecks, failures, project comparison
-  - Dynamic analysis and investigation
-
-- [x] **Day 4**: Evaluation Pipeline
-  - MLflow experiment tracking
-  - ROUGE scores for output quality
-  - Cost tracking per model
-  - A/B testing framework for model comparison
-
-- [x] **Day 5**: Application & Deployment
-  - Streamlit UI with 4 tabs (Upload, Metrics, Agent, Evaluation)
-  - Demo notebook
-  - Deployed to Streamlit Community Cloud
-  - Live at [devflow-analyzer.streamlit.app](https://devflow-analyzer.streamlit.app/)
-
-- [x] **Day 6**: Enhanced Evaluation & A/B Testing
-  - Auto-calculated response metrics (tokens/sec, length, sections, actionability)
-  - User evaluation interface (quality, relevance, completeness, actionability ratings)
-  - A/B testing with run labels and data fingerprints for valid comparisons
-  - Quality vs cost/latency scatter plots and model comparison dashboards
-
-## Quick Start
-
-```bash
-# Run the Streamlit app
-streamlit run app.py
-
-# View MLflow experiments
-mlflow ui --port 5000
-```
-
-## Testing
-
-```bash
-# Run all tests
-pytest tests/ -v
-
-# Run specific test file
-pytest tests/test_analyzer.py -v
-```
-
-## License
-
-MIT
-
-## Author
-
-**Alberto Diaz Durana**
-[GitHub](https://github.com/albertodiazdurana) | [LinkedIn](https://www.linkedin.com/in/albertodiazdurana/)

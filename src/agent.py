@@ -5,7 +5,7 @@ from langchain_core.tools import tool
 from langgraph.prebuilt import create_react_agent
 
 from .models import BuildAnalysisResult
-from .llm_provider import create_llm
+from .llm_provider import Provider, check_provider_available, create_llm
 from .vector_store import DevFlowVectorStore
 
 
@@ -204,17 +204,22 @@ class DevFlowAgent:
 
     def __init__(
         self,
-        model_key: str = "gpt-4o-mini",
+        model_key: Optional[str] = None,
         temperature: float = 0.3,
         vector_store: Optional[DevFlowVectorStore] = None,
     ):
         """Initialize agent with specified model.
 
         Args:
-            model_key: Key from AVAILABLE_MODELS
+            model_key: Key from AVAILABLE_MODELS (defaults to gpt-4o-mini if
+                OpenAI is configured, otherwise falls back to ollama-llama3)
             temperature: Sampling temperature (lower = more focused)
             vector_store: Optional vector store for historical analysis persistence
         """
+        if model_key is None:
+            openai_ok, _ = check_provider_available(Provider.OPENAI)
+            model_key = "gpt-4o-mini" if openai_ok else "ollama-llama3"
+
         self.model_key = model_key
         self.temperature = temperature
         self.vector_store = vector_store

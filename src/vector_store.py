@@ -7,8 +7,10 @@ from typing import Optional
 
 import chromadb
 from langchain_chroma import Chroma
+from langchain_ollama import OllamaEmbeddings
 from langchain_openai import OpenAIEmbeddings
 
+from .llm_provider import Provider, check_provider_available
 from .models import BuildAnalysisResult
 
 
@@ -64,7 +66,12 @@ class DevFlowVectorStore:
         persist_path: Optional[str] = None,
     ):
         self._client = client or create_chroma_client(persist_path)
-        self._embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
+        openai_ok, _ = check_provider_available(Provider.OPENAI)
+        if openai_ok:
+            self._embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
+        else:
+            base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+            self._embeddings = OllamaEmbeddings(model="llama3", base_url=base_url)
         self._vectorstore = Chroma(
             client=self._client,
             collection_name=self.COLLECTION_NAME,
