@@ -1,4 +1,4 @@
-"""DevFlow Analyzer - Streamlit Application."""
+"""BuildPulse - Streamlit Application."""
 
 import os
 import tempfile
@@ -27,10 +27,91 @@ from src.vector_store import DevFlowVectorStore
 
 # Page configuration
 st.set_page_config(
-    page_title="DevFlow Analyzer",
-    page_icon="🔄",
+    page_title="BuildPulse",
+    page_icon=None,
     layout="wide",
     initial_sidebar_state="expanded",
+)
+
+# BuildPulse operations theme
+st.markdown(
+    """
+    <style>
+    :root {
+        --bp-ink: #1b2b38;
+        --bp-muted: #586b78;
+        --bp-line: #d8e2e6;
+        --bp-canvas: #f4f7f8;
+        --bp-surface: #ffffff;
+        --bp-teal: #167a76;
+    }
+    html, body, [class*="stApp"] {
+        color: var(--bp-ink);
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .stApp { background: var(--bp-canvas); }
+    .block-container { padding: 2.25rem 1.5rem 3rem; max-width: 1480px; }
+    h1 {
+        color: var(--bp-ink); font-size: 2rem; font-weight: 680;
+        letter-spacing: -0.035em; line-height: 1.15; margin-bottom: 0.45rem;
+    }
+    h2, h3 {
+        color: var(--bp-ink); font-weight: 620; letter-spacing: -0.02em;
+        margin-top: 1.5rem; margin-bottom: 0.45rem;
+    }
+    p, li, label, [data-testid="stCaptionContainer"] { color: var(--bp-muted); }
+    [data-testid="stSidebar"] { background: #eaf0f2; border-right: 1px solid var(--bp-line); }
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h3 {
+        color: #405563; font-size: 0.86rem; letter-spacing: 0.02em; text-transform: uppercase;
+    }
+    [data-testid="stMetric"] {
+        background: var(--bp-surface); border: 1px solid var(--bp-line); border-radius: 0.7rem;
+        padding: 1rem 1.1rem; box-shadow: 0 2px 8px rgb(27 43 56 / 4%);
+    }
+    [data-testid="stMetricLabel"] { color: var(--bp-muted); font-size: 0.82rem; font-weight: 560; }
+    [data-testid="stMetricValue"] {
+        color: var(--bp-ink); font-variant-numeric: tabular-nums; letter-spacing: -0.035em;
+    }
+    [data-testid="stAlert"] { border-radius: 0.6rem; }
+    [data-testid="stDataFrame"] {
+        background: var(--bp-surface); border: 1px solid var(--bp-line);
+        border-radius: 0.65rem; overflow: hidden;
+    }
+    [data-testid="stImage"] img {
+        border: 1px solid var(--bp-line);
+        border-radius: 0.65rem;
+        background: var(--bp-surface);
+    }
+    [data-baseweb="input"] > div, [data-baseweb="textarea"] > div,
+    [data-baseweb="select"] > div { border-color: #c8d6dc; border-radius: 0.5rem; }
+    [data-baseweb="input"] > div:focus-within, [data-baseweb="textarea"] > div:focus-within,
+    [data-baseweb="select"] > div:focus-within {
+        border-color: var(--bp-teal); box-shadow: 0 0 0 2px rgb(22 122 118 / 16%);
+    }
+    .stButton > button, .stDownloadButton > button {
+        border-radius: 0.5rem; font-weight: 560;
+        transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
+    }
+    .stButton > button[kind="primary"] { background: var(--bp-teal); border-color: var(--bp-teal); }
+    .stButton > button:focus-visible, .stDownloadButton > button:focus-visible {
+        outline: 3px solid rgb(22 122 118 / 36%); outline-offset: 2px;
+    }
+    .stTabs [data-baseweb="tab-list"] { gap: 0.35rem; border-bottom: 1px solid var(--bp-line); }
+    .stTabs [data-baseweb="tab"] { padding: 0.65rem 1rem; font-weight: 560; }
+    .stTabs [aria-selected="true"] { color: var(--bp-teal); }
+    [data-testid="stExpander"] { border-color: var(--bp-line); border-radius: 0.6rem; background: var(--bp-surface); }
+    [data-testid="stMarkdownContainer"] code {
+        color: #135d59; background: #e7f1f0; border-radius: 0.25rem;
+    }
+    ::selection { color: #123634; background: #b9dfda; }
+    :focus-visible { outline-color: var(--bp-teal); }
+    @media (max-width: 760px) {
+        .block-container { padding: 1.25rem 1rem 2rem; }
+        h1 { font-size: 1.7rem; }
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 # Initialize session state
@@ -105,12 +186,12 @@ def calculate_response_metrics(response: str, output_tokens: int, latency_ms: fl
 
 def render_sidebar():
     """Render sidebar with configuration options."""
-    st.sidebar.title("⚙️ Configuration")
+    st.sidebar.title("Configuration")
 
     # Help expander
-    with st.sidebar.expander("ℹ️ What is this?", expanded=False):
+    with st.sidebar.expander("What is this?", expanded=False):
         st.markdown("""
-        **DevFlow Analyzer** helps you understand your CI/CD pipeline health by:
+        **BuildPulse** helps you understand your CI/CD pipeline health by:
 
         1. **Analyzing build data** - Upload CSV files with build history
         2. **Visualizing patterns** - See how builds flow between states
@@ -121,8 +202,18 @@ def render_sidebar():
 
     st.sidebar.markdown("---")
 
+    # Session API key input
+    session_api_key = st.sidebar.text_input(
+        "OpenAI API Key (session)",
+        type="password",
+        placeholder="sk-...",
+        help="Optional: enter your own OpenAI API key for this session. Leave blank to use server/local settings.",
+    )
+    if session_api_key.strip():
+        os.environ["OPENAI_API_KEY"] = session_api_key.strip()
+
     # Model selection - OpenAI models only
-    st.sidebar.markdown("### 🤖 AI Model Settings")
+    st.sidebar.markdown("### AI Model Settings")
 
     openai_models = ["gpt-4o-mini", "gpt-4o"]
 
@@ -170,7 +261,7 @@ def render_sidebar():
 
     # Experiment group for tagging runs
     st.sidebar.markdown("---")
-    st.sidebar.markdown("### 🧪 A/B Testing")
+    st.sidebar.markdown("### A/B Testing")
 
     st.sidebar.markdown("""
     <small>Compare different configurations by labeling your runs:</small>
@@ -180,22 +271,22 @@ def render_sidebar():
         "Label this run",
         value=st.session_state.experiment_group,
         placeholder="e.g., gpt4o-mini-test",
-        help="Give your runs a label so you can compare them in the Evaluation tab. Example: run queries with 'baseline', then change settings and run with 'new-config' to compare.",
+        help="Give your runs a label so you can compare them in the Evaluation tab. For example, run queries with 'baseline', then change settings and use 'new-config'.",
     )
     st.session_state.experiment_group = experiment_group
 
     if experiment_group:
-        st.sidebar.success(f"✓ Runs will be tagged: **{experiment_group}**")
+        st.sidebar.success(f"Runs will be tagged: **{experiment_group}**")
     else:
-        st.sidebar.caption("💡 Leave blank for one-off queries")
+        st.sidebar.caption("Leave blank for one-off queries")
 
     # Show dataset hash if data is loaded
     if st.session_state.dataset_hash:
-        st.sidebar.caption(f"📊 Data fingerprint: `{st.session_state.dataset_hash[:8]}...`")
+        st.sidebar.caption(f"Data fingerprint: `{st.session_state.dataset_hash[:8]}...`")
 
     # Historical Analysis toggle
     st.sidebar.markdown("---")
-    st.sidebar.markdown("### 🗄️ Historical Analysis")
+    st.sidebar.markdown("### Historical Analysis")
 
     history_enabled = st.sidebar.toggle(
         "Enable Historical Analysis",
@@ -213,27 +304,27 @@ def render_sidebar():
     if history_enabled:
         store = st.session_state.vector_store
         if store is not None:
-            st.sidebar.success(f"✓ {store.count} stored analyses")
+            st.sidebar.success(f"{store.count} stored analyses")
         else:
             st.sidebar.warning("Vector store not initialized")
 
     # Provider status - OpenAI only
     st.sidebar.markdown("---")
-    st.sidebar.markdown("### 🔌 Provider Status")
+    st.sidebar.markdown("### Provider Status")
 
     available, msg = check_provider_available(Provider.OPENAI)
-    status = "🟢 Connected" if available else "🔴 Not available"
+    status = "Connected" if available else "Not available"
     st.sidebar.markdown(f"**OpenAI:** {status}")
 
     if not available:
-        st.sidebar.warning("OpenAI API key required. Add it in Settings → Secrets.")
+        st.sidebar.warning("OpenAI API key required. Add it in Settings > Secrets.")
 
     return selected_model, temperature
 
 
 def render_upload_tab():
     """Render Upload & Analyze tab."""
-    st.header("📤 Upload & Analyze")
+    st.header("Upload & Analyze")
 
     # Introduction
     st.markdown("""
@@ -243,7 +334,7 @@ def render_upload_tab():
     and deploy your code. This tool analyzes the history of those builds to find problems.
     """)
 
-    with st.expander("📖 What data format do I need?", expanded=False):
+    with st.expander("What data format do I need?", expanded=False):
         st.markdown("""
         ### Required Columns
 
@@ -251,11 +342,11 @@ def render_upload_tab():
 
         | Column Name | Description | Required |
         |-------------|-------------|----------|
-        | `tr_build_id` | Unique build identifier | ✅ Yes |
-        | `gh_project_name` | Project/repository name | ✅ Yes |
-        | `tr_status` | Build result | ✅ Yes |
-        | `tr_duration` | Duration in seconds | ✅ Yes |
-        | `gh_build_started_at` | Start timestamp | ✅ Yes |
+        | `tr_build_id` | Unique build identifier |  Yes |
+        | `gh_project_name` | Project/repository name |  Yes |
+        | `tr_status` | Build result |  Yes |
+        | `tr_duration` | Duration in seconds |  Yes |
+        | `gh_build_started_at` | Start timestamp |  Yes |
         | `gh_lang` | Programming language | Optional |
         | `tr_log_num_tests_run` | Number of tests run | Optional |
         | `tr_log_num_tests_failed` | Number of tests failed | Optional |
@@ -294,7 +385,7 @@ def render_upload_tab():
     with col2:
         st.markdown("**Or try with sample data:**")
         use_sample = st.button(
-            "📊 Load Sample Data",
+            "Load Sample Data",
             use_container_width=True,
             help="Load 10,000 sample builds from real open-source projects to explore the tool.",
         )
@@ -303,7 +394,7 @@ def render_upload_tab():
         if sample_path.exists():
             with open(sample_path, "rb") as f:
                 st.download_button(
-                    "⬇️ Download Sample CSV",
+                    "Download Sample CSV",
                     data=f,
                     file_name="travistorrent_10k.csv",
                     mime="text/csv",
@@ -340,21 +431,25 @@ def render_upload_tab():
             # Compute dataset hash for experiment tracking
             st.session_state.dataset_hash = compute_dataset_hash(result)
 
-            # Auto-generate DFG visualization
+            # Auto-generate DFG visualization (gracefully skip if Graphviz dot is not installed)
             dfg_path = Path("outputs/figures/dfg_streamlit.png")
             dfg_path.parent.mkdir(parents=True, exist_ok=True)
-            analyzer.generate_dfg(dfg_path)
-            st.session_state.dfg_path = dfg_path
+            try:
+                analyzer.generate_dfg(dfg_path)
+                st.session_state.dfg_path = dfg_path
+            except Exception as e:
+                st.session_state.dfg_path = None
+                st.warning(f"DFG visualization skipped (Graphviz dot not found: {e}). Install Graphviz (sudo dnf install graphviz) to enable it.")
 
-            st.success(f"✅ Successfully analyzed {result.n_builds:,} builds from {result.n_projects} projects!")
-            st.info("💡 **Next step:** Check the **Metrics** tab for detailed insights, or ask the **Agent** a question.")
+            st.success(f"Successfully analyzed {result.n_builds:,} builds from {result.n_projects} projects!")
+            st.info("**Next step:** Check the **Metrics** tab for detailed insights, or ask the **Agent** a question.")
 
     # Display analysis summary if available
     if st.session_state.analysis_result:
         result = st.session_state.analysis_result
 
         st.markdown("---")
-        st.subheader("📈 Analysis Summary")
+        st.subheader("Analysis Summary")
 
         st.markdown("Here's a quick overview of your CI/CD health:")
 
@@ -389,7 +484,7 @@ def render_upload_tab():
         # Date range
         if result.date_range_start and result.date_range_end:
             st.caption(
-                f"📅 Data covers: {result.date_range_start.strftime('%Y-%m-%d')} to "
+                f"Data covers: {result.date_range_start.strftime('%Y-%m-%d')} to "
                 f"{result.date_range_end.strftime('%Y-%m-%d')}"
             )
 
@@ -400,10 +495,10 @@ def render_upload_tab():
 
             with st.expander("What do these statuses mean?"):
                 st.markdown("""
-                - **passed**: Build completed successfully ✅
-                - **failed**: Build failed (usually test failures) ❌
-                - **errored**: Build crashed or had infrastructure issues ⚠️
-                - **canceled**: Build was manually stopped 🛑
+                - **passed**: Build completed successfully
+                - **failed**: Build failed, usually because of test failures
+                - **errored**: Build crashed or had infrastructure issues
+                - **canceled**: Build was manually stopped
                 """)
 
             status_df = pd.DataFrame(
@@ -414,10 +509,10 @@ def render_upload_tab():
 
 def render_metrics_tab():
     """Render Metrics Dashboard tab."""
-    st.header("📊 Metrics Dashboard")
+    st.header("Metrics Dashboard")
 
     if st.session_state.analysis_result is None:
-        st.info("👆 **Start here:** Go to the 'Upload & Analyze' tab first to load your data.")
+        st.info("Start by loading build data in the Upload & Analyze tab.")
         st.markdown("""
         Once you've loaded data, this tab will show you:
         - Key performance indicators (KPIs)
@@ -432,9 +527,9 @@ def render_metrics_tab():
     st.markdown("This dashboard shows key metrics about your CI/CD pipeline health.")
 
     # DFG Visualization - at the top for visual impact
-    st.subheader("🔄 Process Flow Visualization (DFG)")
+    st.subheader("Process Flow Visualization (DFG)")
 
-    with st.expander("ℹ️ What is a Directly-Follows Graph (DFG)?", expanded=False):
+    with st.expander("What is a Directly-Follows Graph (DFG)?", expanded=False):
         st.markdown("""
         A **Directly-Follows Graph (DFG)** is a process mining visualization that shows how builds transition between states:
 
@@ -459,7 +554,7 @@ def render_metrics_tab():
         st.image(str(st.session_state.dfg_path), caption="Directly-Follows Graph: Build state transitions in your CI/CD pipeline")
     else:
         # Offer to generate if not yet created
-        if st.button("🎨 Generate Process Flow Diagram", help="Creates a visual diagram of build state transitions", key="dfg_top"):
+        if st.button("Generate Process Flow Diagram", help="Creates a visual diagram of build state transitions", key="dfg_top"):
             if st.session_state.analyzer:
                 with st.spinner("Generating visualization..."):
                     dfg_path = Path("outputs/figures/dfg_streamlit.png")
@@ -470,7 +565,7 @@ def render_metrics_tab():
 
     # Regenerate button
     if st.session_state.dfg_path:
-        if st.button("🔄 Regenerate DFG", help="Generate a fresh visualization", key="dfg_regen_top"):
+        if st.button("Regenerate DFG", help="Generate a fresh visualization", key="dfg_regen_top"):
             if st.session_state.analyzer:
                 with st.spinner("Regenerating..."):
                     st.session_state.analyzer.generate_dfg(st.session_state.dfg_path)
@@ -479,7 +574,7 @@ def render_metrics_tab():
     st.markdown("---")
 
     # KPI cards with explanations
-    st.subheader("🎯 Key Performance Indicators")
+    st.subheader("Key Performance Indicators")
 
     col1, col2, col3, col4 = st.columns(4)
 
@@ -490,9 +585,9 @@ def render_metrics_tab():
             help="Percentage of builds that passed. Target: >80%",
         )
         if result.overall_success_rate < 0.8:
-            st.caption("⚠️ Below target")
+            st.caption("Below target")
         else:
-            st.caption("✅ Healthy")
+            st.caption("Healthy")
 
     with col2:
         st.metric(
@@ -501,9 +596,9 @@ def render_metrics_tab():
             help="Percentage of builds that failed tests. Target: <15%",
         )
         if result.overall_failure_rate > 0.15:
-            st.caption("⚠️ High failures")
+            st.caption("High failures")
         else:
-            st.caption("✅ Acceptable")
+            st.caption("Acceptable")
 
     with col3:
         st.metric(
@@ -520,9 +615,9 @@ def render_metrics_tab():
             help="Number of slow transitions detected in your pipeline.",
         )
         if bottleneck_count > 0:
-            st.caption("⚠️ Needs attention")
+            st.caption("Needs attention")
         else:
-            st.caption("✅ No issues")
+            st.caption("No issues")
 
     st.markdown("---")
 
@@ -530,7 +625,7 @@ def render_metrics_tab():
     col1, col2 = st.columns(2)
 
     with col1:
-        st.subheader("🏗️ Project Metrics")
+        st.subheader("Project Metrics")
         st.markdown("Performance breakdown by project. Click column headers to sort.")
 
         if result.project_metrics:
@@ -547,7 +642,7 @@ def render_metrics_tab():
         else:
             st.info("No project metrics available.")
 
-        st.subheader("🐌 Bottlenecks")
+        st.subheader("Bottlenecks")
         st.markdown("Slow transitions in your pipeline that delay builds:")
 
         with st.expander("What is a bottleneck?"):
@@ -562,26 +657,26 @@ def render_metrics_tab():
             for b in result.bottlenecks[:5]:
                 st.error(f"**{b.transition}**: {b.avg_wait_seconds:.0f}s avg ({b.frequency} builds)")
         else:
-            st.success("✅ No significant bottlenecks detected.")
+            st.success("No significant bottlenecks detected.")
 
     with col2:
-        st.subheader("⚠️ Projects at Risk")
+        st.subheader("Projects at Risk")
         st.markdown("Projects with >40% failure+error rate need immediate attention:")
 
         if result.projects_at_risk:
             for project in result.projects_at_risk:
-                st.warning(f"🔴 **{project}**")
-            st.markdown("💡 *Tip: Ask the Agent about these projects for recommendations.*")
+                st.warning(f"**{project}**")
+            st.markdown("*Tip: Ask the Agent about these projects for recommendations.*")
         else:
-            st.success("✅ No projects at critical risk level. Great job!")
+            st.success("No projects at critical risk level. Great job!")
 
 
 def render_agent_tab(model_key: str, temperature: float):
     """Render Agent Analysis tab."""
-    st.header("🤖 Agent Analysis")
+    st.header("Agent Analysis")
 
     if st.session_state.analysis_result is None:
-        st.info("👆 **Start here:** Go to the 'Upload & Analyze' tab first to load your data.")
+        st.info("Start by loading build data in the Upload & Analyze tab.")
         st.markdown("""
         The AI Agent can:
         - Answer specific questions about your CI/CD data
@@ -599,7 +694,7 @@ def render_agent_tab(model_key: str, temperature: float):
     It can understand your questions in plain English and investigate the data to find answers.
     """)
 
-    with st.expander("💡 How does the Agent work?"):
+    with st.expander("How does the Agent work?"):
         st.markdown("""
         The Agent uses a technique called **ReAct** (Reason + Act):
 
@@ -627,7 +722,7 @@ def render_agent_tab(model_key: str, temperature: float):
     st.markdown("---")
 
     # Question input
-    st.subheader("🔍 Ask a Question")
+    st.subheader("Ask a Question")
 
     st.markdown("Type any question about your CI/CD data. Here are some examples:")
 
@@ -639,7 +734,7 @@ def render_agent_tab(model_key: str, temperature: float):
         "Compare the performance of the top 5 projects",
     ]
 
-    with st.expander("📝 Example questions you can ask"):
+    with st.expander("Example questions you can ask"):
         for q in example_questions:
             st.markdown(f"- {q}")
 
@@ -654,26 +749,26 @@ def render_agent_tab(model_key: str, temperature: float):
 
     with col1:
         investigate_btn = st.button(
-            "🔍 Investigate Question",
+            "Investigate Question",
             use_container_width=True,
             help="Analyze your specific question using AI",
         )
     with col2:
         full_analysis_btn = st.button(
-            "📋 Run Full Analysis",
+            "Run Full Analysis",
             use_container_width=True,
             help="Get a comprehensive analysis of all your CI/CD data (takes longer)",
         )
 
     # Cost warning
-    st.caption("💰 Each query costs approximately $0.001 - $0.01 depending on the response length.")
+    st.caption("Each query costs approximately $0.001 - $0.01 depending on the response length.")
 
     # Handle agent actions
     if investigate_btn:
         if not question:
             st.warning("Please enter a question first!")
         else:
-            with st.spinner("🤖 Agent is investigating your question... This usually takes 5-15 seconds."):
+            with st.spinner("Agent is investigating your question... This usually takes 5-15 seconds."):
                 agent = DevFlowAgent(
                     model_key=model_key,
                     temperature=temperature,
@@ -725,13 +820,13 @@ def render_agent_tab(model_key: str, temperature: float):
                     "user_notes": "",
                 })
 
-                st.markdown("### 📝 Agent Response")
+                st.markdown("### Agent Response")
                 st.markdown(response)
 
-                st.caption(f"⏱️ Completed in {timer.elapsed_ms/1000:.1f} seconds | 💰 Estimated cost: ${cost:.4f}")
+                st.caption(f"Completed in {timer.elapsed_ms/1000:.1f} seconds | Estimated cost: ${cost:.4f}")
 
     if full_analysis_btn:
-        with st.spinner("🤖 Agent is performing comprehensive analysis... This may take 30-60 seconds."):
+        with st.spinner("Agent is performing comprehensive analysis... This may take 30-60 seconds."):
             agent = DevFlowAgent(
                 model_key=model_key,
                 temperature=temperature,
@@ -783,15 +878,15 @@ def render_agent_tab(model_key: str, temperature: float):
                 "user_notes": "",
             })
 
-            st.markdown("### 📝 Full Analysis Report")
+            st.markdown("### Full Analysis Report")
             st.markdown(response)
 
-            st.caption(f"⏱️ Completed in {timer.elapsed_ms/1000:.1f} seconds | 💰 Estimated cost: ${cost:.4f}")
+            st.caption(f"Completed in {timer.elapsed_ms/1000:.1f} seconds | Estimated cost: ${cost:.4f}")
 
     # Analysis History section (only when vector store is enabled)
     if st.session_state.vector_store is not None:
         st.markdown("---")
-        with st.expander("🗄️ Analysis History", expanded=False):
+        with st.expander("Analysis History", expanded=False):
             store = st.session_state.vector_store
 
             if store.count == 0:
@@ -838,7 +933,7 @@ def render_agent_tab(model_key: str, temperature: float):
 
 def render_evaluation_tab():
     """Render Evaluation Results tab."""
-    st.header("📈 Evaluation & Experiments")
+    st.header("Evaluation & Experiments")
 
     st.markdown("""
     **Compare Agent runs side-by-side.** Every query you run in the Agent tab is logged here
@@ -846,12 +941,12 @@ def render_evaluation_tab():
     """)
 
     # Session Run History - the main feature now
-    st.subheader("📊 Session Run History")
+    st.subheader("Session Run History")
 
     if not st.session_state.run_history:
-        st.info("📭 **No runs yet.** Go to the **Agent** tab and ask a question to get started.")
+        st.info("**No runs yet.** Go to the **Agent** tab and ask a question to get started.")
 
-        st.markdown("### 🧪 How to Compare Models")
+        st.markdown("### How to Compare Models")
         st.markdown("""
         | Step | Action |
         |------|--------|
@@ -948,7 +1043,7 @@ def render_evaluation_tab():
         export_df = pd.DataFrame(export_data)
         csv_data = export_df.to_csv(index=False)
         st.download_button(
-            "⬇️ Download Run History as CSV",
+            "Download Run History as CSV",
             data=csv_data,
             file_name="devflow_run_history.csv",
             mime="text/csv",
@@ -957,7 +1052,7 @@ def render_evaluation_tab():
 
         # User Evaluation Section
         st.markdown("---")
-        st.markdown("### ⭐ Rate Responses")
+        st.markdown("### Rate Responses")
         st.markdown("Evaluate each response to track quality across different models and settings.")
 
         for i, run in enumerate(reversed(st.session_state.run_history)):
@@ -1018,7 +1113,7 @@ def render_evaluation_tab():
                     placeholder="Any observations about this response..."
                 )
 
-                if st.button("💾 Save Rating", key=f"save_{run_id}"):
+                if st.button("Save Rating", key=f"save_{run_id}"):
                     st.session_state.run_history[run_idx]["quality_score"] = quality
                     st.session_state.run_history[run_idx]["relevance_score"] = relevance
                     st.session_state.run_history[run_idx]["completeness_score"] = completeness
@@ -1030,7 +1125,7 @@ def render_evaluation_tab():
         rated_runs = [r for r in st.session_state.run_history if r.get("quality_score") is not None]
         if rated_runs:
             st.markdown("---")
-            st.markdown("### 📊 Quality Analysis")
+            st.markdown("### Quality Analysis")
 
             # Prepare data for charts
             chart_data = []
@@ -1077,7 +1172,7 @@ def render_evaluation_tab():
                 )
 
             # Model comparison with quality scores
-            st.markdown("### 🔄 Model Comparison (with Quality)")
+            st.markdown("### Model Comparison (with Quality)")
             models_used = set(r["model"] for r in st.session_state.run_history)
 
             comparison_data = []
@@ -1115,7 +1210,7 @@ def render_evaluation_tab():
             groups_used = set(r.get("experiment_group", "") for r in st.session_state.run_history)
             groups_used = {g for g in groups_used if g}  # Remove empty groups
             if groups_used:
-                st.markdown("### 🏷️ Compare by Label")
+                st.markdown("### Compare by Label")
                 st.caption("Runs grouped by the label you set in the sidebar")
                 group_data = []
                 for group in sorted(groups_used):
@@ -1148,7 +1243,7 @@ def render_evaluation_tab():
             models_used = set(r["model"] for r in st.session_state.run_history)
             if len(models_used) > 1:
                 st.markdown("---")
-                st.markdown("### 🔄 Model Comparison")
+                st.markdown("### Model Comparison")
                 st.markdown("You've used multiple models! Rate some responses to see quality comparisons.")
 
                 for model in models_used:
@@ -1163,13 +1258,13 @@ def render_evaluation_tab():
 
         # Clear history button
         st.markdown("---")
-        if st.button("🗑️ Clear Run History", help="Remove all tracked runs from this session"):
+        if st.button("Clear Run History", help="Remove all tracked runs from this session"):
             st.session_state.run_history = []
             st.rerun()
 
     # Advanced: MLflow section (collapsed by default)
     st.markdown("---")
-    with st.expander("🔬 Advanced: MLflow Experiment Tracking"):
+    with st.expander("Advanced: MLflow Experiment Tracking"):
         st.markdown("""
         For **persistent** experiment tracking across sessions, use MLflow via Python code.
         The session history above is cleared when you close the app.
@@ -1206,15 +1301,15 @@ with tracker.start_run('run-name'):
 
 def main():
     """Main application."""
-    st.title("🔄 DevFlow Analyzer")
+    st.title("BuildPulse")
     st.markdown(
         "**Analyze your CI/CD build data** with process mining and AI-powered insights."
     )
 
     # Quick start guide for new users
-    with st.expander("🚀 New here? Start with this guide!", expanded=False):
+    with st.expander("New here? Start with this guide!", expanded=False):
         st.markdown("""
-        ### How to use DevFlow Analyzer
+        ### How to use BuildPulse
 
         1. **Upload & Analyze** (Tab 1)
            - Upload your CI/CD build data as a CSV file
@@ -1241,10 +1336,10 @@ def main():
 
     # Tabs
     tab1, tab2, tab3, tab4 = st.tabs([
-        "📤 Upload & Analyze",
-        "📊 Metrics",
-        "🤖 Agent",
-        "📈 Evaluation",
+        "Upload & Analyze",
+        "Metrics",
+        "Agent",
+        "Evaluation",
     ])
 
     with tab1:
